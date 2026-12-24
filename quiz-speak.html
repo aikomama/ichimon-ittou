@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>クイズ読み上げ</title>
+    <style>
+        body {
+            background-color: #eef2f5;
+            font-family: sans-serif;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .card {
+            background: #fff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 20px;
+            box-sizing: border-box;
+        }
+        h1 {
+            font-size: 1.5rem;
+            margin-top: 0;
+            color: #2c3e50;
+            text-align: center;
+        }
+        .controls, .settings {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 15px;
+            justify-content: center;
+            align-items: center;
+        }
+        button {
+            font-size: 1.2rem;
+            padding: 12px 24px;
+            cursor: pointer;
+            border: none;
+            border-radius: 8px;
+            background-color: #3498db;
+            color: white;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        button:disabled {
+            background-color: #bdc3c7;
+            cursor: not-allowed;
+        }
+        select, input[type="range"] {
+            font-size: 1rem;
+            padding: 6px 10px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+        }
+        .progress {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #7f8c8d;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        .display-box {
+            font-size: 1.6rem;
+            margin: 10px 0 25px 0;
+            line-height: 1.4;
+            color: #2c3e50;
+            font-weight: bold;
+        }
+        .label {
+            font-size: 0.9rem;
+            color: #95a5a6;
+            margin-bottom: 2px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h1>クイズ自動読み上げ</h1>
+    
+    <div class="settings">
+        <label>分野: <select id="categorySelect"><option value="all">すべて</option></select></label>
+        <label>出題順: <select id="orderSelect"><option value="order">順番に</option><option value="shuffle">順番をまぜる</option></select></label>
+    </div>
+    
+    <div class="settings">
+        <label>速さ: <span id="rateVal">1.0</span>倍 <input type="range" id="rateRange" min="0.5" max="1.5" step="0.1" value="1.0"></label>
+    </div>
+
+    <div class="controls">
+        <button id="startBtn">スタート</button>
+        <button id="pauseBtn" disabled>一時停止</button>
+        <button id="stopBtn" disabled>停止</button>
+    </div>
+</div>
+
+<div class="card">
+    <div class="progress" id="progressText">第 0 問 / 全 0 問</div>
+    
+    <div class="label">問題</div>
+    <div class="display-box" id="qText">-</div>
+    
+    <div class="label">答え</div>
+    <div class="display-box" id="aText">-</div>
+</div>
+
+<script src="quiz-data.js"></script>
+<script>
+let voices = [];
+let kyokoVoice = null;
+
+function loadVoices() {
+    voices = window.speechSynthesis.getVoices();
+    kyokoVoice = voices.find(v => v.name.includes('Kyoko') && v.lang.startsWith('ja')) ||
+                 voices.find(v => v.lang.startsWith('ja')) ||
+                 voices[0];
+}
+
+window.speechSynthesis.onvoiceschanged = loadVoices;
+loadVoices();
+
+// UI Elements
+const categorySelect = document.getElementById('categorySelect');
+const orderSelect = document.getElementById('orderSelect');
+const rateRange = document.getElementById('rateRange');
+const rateVal = document.getElementById('rateVal');
+const startBtn = document.getElementById('startBtn');
+const pauseBtn = document.getElementById('pauseBtn');
+const stopBtn = document.getElementById('stopBtn');
+const progressText = document.getElementById('progressText');
+const qText = document.getElementById('qText');
+const aText = document.getElementById('aText');
+
+let currentQuizList = [];
+let currentIndex = 0;
+let isRunning = false;
+let isPaused = false;
+let currentStep = 0; // 0: q, 1: wait1, 2: a1, 3: q2, 4: a2, 5: wait2
+
+// カテゴリの初期化
+function initCategories() {
+    if (typeof QUIZ === 'undefined') return;
+    const cats = [...new Set(QUIZ.map(q => q.cat))];
+    cats.forEach(cat => {
+        const opt = document.createElement('option');
+        opt.value = cat;
+        opt.textContent = cat;
+        categorySelect.appendChild(opt);
+    });
+}
+initCategories();
+
+rateRange.addEventListener('input', () => {
+    rateVal.textContent = rateRange.value;
+});
+
+function speakText(text) {
+    return new Promise((resolve) => {
+        if (!isRunning) {
+            resolve();
+            return;
+        }
+        
+        const utterance = new SpeechSynthesisUtterance(text);
+        if (kyokoVoice) utterance.voice = kyokoVoice;
+        utterance.rate = parseFloat(rateRange.value);
+        utterance.lang = 'ja-JP';
+
+        utterance.onend = () => {
+            resolve();
+        };
+        utterance.onerror = () => {
+            resolve();
+        };
+
+        window.speechSynthesis.speak(utterance);
+
+        // 一時停止監視用ループ
+        const checkPause = setInterval(() => {
+            if (!isRunning) {
+                clearInterval(checkPause);
+                window.speechSynthesis.cancel();
+                resolve();
+            } else if (isPaused) {
+                clearInterval(checkPause);
+                window.speechSynthesis.cancel();
+                resolve();
+            }
+        }, 100);
+    });
+}
+
+function waitSeconds(seconds) {
+    return new Promise((resolve) => {
+        let elapsed = 0;
+        const interval = 100;
+        function check() {
+            if (!isRunning || isPaused) {
+                resolve();
+                return;
+            }
+            elapsed += interval;
+            if (elapsed >= seconds * 1000) {
+                resolve();
+            } else {
+                setTimeout(check, interval);
+            }
+        }
+        check();
+    });
+}
+
+async function runQuizLoop() {
+    while (isRunning && currentIndex < currentQuizList.length) {
+        const quiz = currentQuizList[currentIndex];
+        progressText.textContent = `第 ${currentIndex + 1} 問 / 全 ${currentQuizList.length} 問`;
+        qText.textContent = quiz.q;
+
+        // ステップ管理で途中再開に対応
+        // 0: 問題を読む
+        if (currentStep === 0) {
+            aText.textContent = "？";
+            await speakText(quiz.q);
+            if (!isRunning) break;
+            if (isPaused) return;
+            currentStep = 1;
+        }
+
+        // 1: 3秒待つ
+        if (currentStep === 1) {
+            await waitSeconds(3);
+            if (!isRunning) break;
+            if (isPaused) return;
+            currentStep = 2;
+        }
+
+        // 2: 1回目の答えを読む
+        if (currentStep === 2) {
+            await speakText(quiz.a);
+            if (!isRunning) break;
+            if (isPaused) return;
+            currentStep = 3;
+        }
+
+        // 3: 問題をもう一度読む（ここで答えを表示）
+        if (currentStep === 3) {
+            aText.textContent = quiz.a;
+            await speakText(`問題。${quiz.q}`);
+            if (!isRunning) break;
+            if (isPaused) return;
+            currentStep = 4;
+        }
+
+        // 4: 答えをもう一度読む
+        if (currentStep === 4) {
+            await speakText(`答え。${quiz.a}`);
+            if (!isRunning) break;
+            if (isPaused) return;
+            currentStep = 5;
+        }
+
+        // 5: 3秒待つ
+        if (currentStep === 5) {
+            await waitSeconds(3);
+            if (!isRunning) break;
+            if (isPaused) return;
+            currentStep = 0;
+            currentIndex++;
+        }
+    }
+
+    if (currentIndex >= currentQuizList.length) {
+        stopQuiz();
+        progressText.textContent = "終了しました";
+    }
+}
+
+function startQuiz() {
+    if (isRunning && isPaused) {
+        isPaused = false;
+        startBtn.disabled = true;
+        pauseBtn.disabled = false;
+        stopBtn.disabled = false;
+        runQuizLoop();
+        return;
+    }
+
+    // リスト作成
+    let list = [...QUIZ];
+    const cat = categorySelect.value;
+    if (cat !== 'all') {
+        list = list.filter(q => q.cat === cat);
+    }
+    if (orderSelect.value === 'shuffle') {
+        list.sort(() => Math.random() - 0.5);
+    }
+
+    if (list.length === 0) {
+        alert('該当する問題がありません。');
+        return;
+    }
+
+    currentQuizList = list;
+    currentIndex = 0;
+    currentStep = 0;
+    isRunning = true;
+    isPaused = false;
+
+    startBtn.disabled = true;
+    pauseBtn.disabled = false;
+    stopBtn.disabled = false;
+    categorySelect.disabled = true;
+    orderSelect.disabled = true;
+
+    runQuizLoop();
+}
+
+function pauseQuiz() {
+    isPaused = true;
+    window.speechSynthesis.cancel();
+    startBtn.disabled = false;
+    pauseBtn.disabled = true;
+    startBtn.textContent = "再開";
+}
+
+function stopQuiz() {
+    isRunning = false;
+    isPaused = false;
+    window.speechSynthesis.cancel();
+
+    startBtn.disabled = false;
+    startBtn.textContent = "スタート";
+    pauseBtn.disabled = true;
+    stopBtn.disabled = true;
+    categorySelect.disabled = false;
+    orderSelect.disabled = false;
+    currentStep = 0;
+}
+
+startBtn.addEventListener('click', startQuiz);
+pauseBtn.addEventListener('click', pauseQuiz);
+stopBtn.addEventListener('click', stopQuiz);
+</script>
+
+</body>
+</html>
