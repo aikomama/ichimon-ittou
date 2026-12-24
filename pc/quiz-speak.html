@@ -86,6 +86,7 @@
 </head>
 <body>
 
+<p id="loadNotice" style="background:#fff3cd;border:2px solid #e0b84c;border-radius:10px;padding:14px;margin:0 0 16px;line-height:1.7;color:#5a4300;">問題を読み込めていません。<br>・iPhoneの方：iphone フォルダの「quiz-speak-iphone.html」を開いてください。<br>・パソコンの方：ZIPを開いてから、pc フォルダの中の「quiz-speak.html」を開いてください（quiz-data.js も同じフォルダに置きます）。</p>
 <div class="card">
     <h1>クイズ自動読み上げ</h1>
     
@@ -148,6 +149,7 @@ let isRunning = false;
 let isPaused = false;
 let currentStep = 0; // 0: q, 1: wait1, 2: a1, 3: q2, 4: a2, 5: wait2
 
+if (typeof QUIZ !== 'undefined') document.getElementById('loadNotice').style.display = 'none';
 // カテゴリの初期化
 function initCategories() {
     if (typeof QUIZ === 'undefined') return;

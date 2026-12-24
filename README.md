@@ -8,9 +8,14 @@
 
 ## 使い方
 
-- **パソコン**：ZIPを開き、`quiz-speak.html` をダブルクリックして「スタート」を押します。`quiz-data.js` と同じフォルダに置いてください。
-- **自分の問題にする**：`quiz-data.js` を書き換えます。1行が1問です。
-- **iPhone**：1つにまとめた `quiz-speak-iphone.html` を使います。
+| 使うもの | 開くファイル |
+| --- | --- |
+| パソコン | `pc` フォルダの `quiz-speak.html` |
+| iPhone | `iphone` フォルダの `quiz-speak-iphone.html` |
+
+- **パソコン**：ZIPを開き、ファイルをダブルクリックして「スタート」を押します。
+- **iPhone**：「Documents」などのアプリに入れて開きます。`pc` フォルダのほうを開くと、問題が出ません。
+- **自分の問題にする**：`pc` フォルダの `quiz-data.js` を書き換えます。1行が1問です。
 
 くわしい使い方は [readme.txt](readme.txt) にあります。
 
